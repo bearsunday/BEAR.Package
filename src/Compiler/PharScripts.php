@@ -13,20 +13,26 @@ use BEAR\Package\Module;
 use BEAR\Package\Module\Import\ImportApp;
 use BEAR\Package\Module\ResourceObjectModule;
 use BEAR\Package\Types;
+use CallbackFilterIterator;
 use FilesystemIterator;
+use Iterator;
 use Phar;
 use Ray\Compiler\Compiler;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 
-use function array_keys;
 use function bin2hex;
+use function count;
 use function file_get_contents;
+use function file_put_contents;
 use function in_array;
+use function is_file;
 use function mkdir;
 use function preg_match;
 use function preg_quote;
+use function preg_replace;
+use function preg_replace_callback;
 use function random_bytes;
 use function rmdir;
 use function sprintf;
@@ -52,24 +58,48 @@ final class PharScripts
     /** A whole path only: not part of a longer name, and not a URL's authority after `scheme:/`. */
     private const string HOST_PATH = '#(?<![\w.-])(?<!:/)%s(?![\w.-])#';
 
+    /** The name of an AOP proxy, which Ray.Aop derives from the directory it compiles into. */
+    private const string PROXY_NAME = '/^class \K\S+ (?=extends )/m';
+
+    /** A preload.php line that compiles a file of the script directory, capturing the file. */
+    private const string PRELOAD_SCRIPT = "#^.*'/%s/([^']+)'.*\n#m";
+
     /**
      * @param AppDir          $appDir  the tree the archive was built from
-     * @param list<ImportApp> $imports inside $appDir, as PharManifest::roots() requires
+     * @param list<ImportApp> $imports every application the host reaches, inside $appDir as PharManifest::roots() requires
+     *
+     * @return int entries added to the archive
      *
      * @throws PharPathLeakException
      * @throws PharWritesInsideArchiveException
      */
-    public function __invoke(Phar $phar, string $alias, string $appDir, CompileRecord $host, array $imports): void
+    public function __invoke(Phar $phar, string $alias, string $appDir, CompileRecord $host, array $imports): int
     {
         $root = 'phar://' . $alias;
         $hostPaths = [$appDir, 'phar://' . $phar->getPath()];
-        $scriptDirs = $this->compile($root, '', $host->appName, $host->context, $hostPaths);
-        foreach ($imports as $import) {
-            $dir = substr($this->slashed($import->appDir()), strlen($this->slashed($appDir)));
-            $scriptDirs += $this->compile($root, $dir, $import->appName, $import->context, $hostPaths);
-        }
+        // Laid out as the archive is, so one write adds it all: each write rewrites the whole archive.
+        $stage = sys_get_temp_dir() . '/bear-phar-di-' . bin2hex(random_bytes(8));
+        mkdir($stage, 0700, true);
+        try {
+            $scriptDirs = [$this->compile($stage, $root, '', $host->appName, $host->context, $hostPaths)];
+            foreach ($imports as $import) {
+                $dir = substr($this->slashed($import->appDir()), strlen($this->slashed($appDir)));
+                $scriptDirs[] = $this->compile($stage, $root, $dir, $import->appName, $import->context, $hostPaths);
+            }
 
-        $this->replace($phar, $scriptDirs);
+            $this->preload($appDir, $stage, $scriptDirs);
+            $staged = new CallbackFilterIterator(
+                $this->walk($stage, RecursiveIteratorIterator::LEAVES_ONLY),
+                static fn (SplFileInfo $file): bool => ! in_array($file->getFilename(), PharManifest::BUILD_NOISE, true),
+            );
+            $phar->startBuffering();
+            $added = $phar->buildFromIterator($staged, $stage);
+            $phar->stopBuffering();
+
+            return count($added);
+        } finally {
+            $this->remove($stage);
+        }
     }
 
     /**
@@ -78,35 +108,32 @@ final class PharScripts
      * @param Context                $context
      * @param list<non-empty-string> $hostPaths
      *
-     * @return array<string, CompiledScripts> script directory in the archive => its scripts and marker
+     * @return non-empty-string the script directory, relative to the archive's root
      *
      * @throws PharPathLeakException
      * @throws PharWritesInsideArchiveException
      */
-    private function compile(string $root, string $dir, string $appName, string $context, array $hostPaths): array
+    private function compile(string $stage, string $root, string $dir, string $appName, string $context, array $hostPaths): string
     {
         $appDir = $root . $dir;
         $meta = new Meta($appName, $context, $appDir);
-        $stage = sys_get_temp_dir() . '/bear-phar-di-' . bin2hex(random_bytes(8));
-        mkdir($stage, 0700, true);
-        try {
-            $module = (new Module())($meta, $context);
-            $module->install(new ResourceObjectModule($meta->getResourceListGenerator()));
-            (new Compiler())->compile($module, $stage);
-            (new Compiler())->compile((new Module())($meta, $context), $stage);
-            $tmpDir = CompiledWriteDir::of($stage);
-            if (str_starts_with($tmpDir, 'phar://')) {
-                throw new PharWritesInsideArchiveException($appDir, $tmpDir);
+        $scriptDir = substr($meta->buildDir, strlen($root) + 1) . '/di';
+        $staged = $stage . '/' . $scriptDir;
+        mkdir($staged, 0777, true);
+        $module = (new Module())($meta, $context);
+        $module->install(new ResourceObjectModule($meta->getResourceListGenerator()));
+        (new Compiler())->compile($module, $staged);
+        (new Compiler())->compile((new Module())($meta, $context), $staged);
+        foreach (CompiledWriteDir::all($staged) as $writeDir) {
+            if (str_starts_with($writeDir, 'phar://')) {
+                throw new PharWritesInsideArchiveException($appDir, $writeDir);
             }
-
-            $scripts = $this->scripts($stage);
-            $this->assertNoHostPath($scripts, $hostPaths);
-            $scripts[CompileMarker::FILENAME] = CompileMarker::content($appName, $context, $appDir);
-
-            return [substr($meta->buildDir, strlen($root) + 1) . '/di/' => $scripts];
-        } finally {
-            $this->remove($stage);
         }
+
+        $this->assertNoHostPath($this->scripts($staged), $hostPaths);
+        CompileMarker::write($staged, $appName, $context, $appDir);
+
+        return $scriptDir;
     }
 
     /** @return CompiledScripts path relative to $dir => contents */
@@ -150,33 +177,63 @@ final class PharScripts
         }
     }
 
-    /** @param array<string, CompiledScripts> $scriptDirs */
-    private function replace(Phar $phar, array $scriptDirs): void
+    /**
+     * Point the tree's preload.php at the recompiled proxies.
+     *
+     * A proxy is matched by its source without its name; a line naming a file the archive lacks
+     * and no proxy matches is dropped.
+     *
+     * @param list<non-empty-string> $scriptDirs relative to the archive's root
+     */
+    private function preload(string $appDir, string $stage, array $scriptDirs): void
     {
-        $root = 'phar://' . $phar->getPath() . '/';
-        $stale = [];
-        foreach ($this->walk($root, RecursiveIteratorIterator::LEAVES_ONLY) as $entry) {
-            $name = substr($entry->getPathname(), strlen($root));
-            foreach (array_keys($scriptDirs) as $scriptDir) {
-                if (str_starts_with($name, $scriptDir)) {
-                    $stale[] = $name;
-                    break;
+        $preload = $appDir . '/preload.php';
+        if (! is_file($preload)) {
+            return;
+        }
+
+        $contents = (string) file_get_contents($preload);
+        foreach ($scriptDirs as $scriptDir) {
+            $proxies = [];
+            foreach (new FilesystemIterator($stage . '/' . $scriptDir) as $file) {
+                /** @var SplFileInfo $file */
+                $source = $this->unnamed($file->getPathname());
+                if ($source === null) {
+                    continue;
                 }
+
+                $proxies[$source] = $file->getFilename();
             }
+
+            $contents = (string) preg_replace_callback(
+                sprintf(self::PRELOAD_SCRIPT, preg_quote($scriptDir, '#')),
+                function (array $line) use ($appDir, $stage, $scriptDir, $proxies): string {
+                    if (is_file($stage . '/' . $scriptDir . '/' . $line[1])) {
+                        return $line[0];
+                    }
+
+                    $source = $this->unnamed($appDir . '/' . $scriptDir . '/' . $line[1]);
+                    $proxy = $source === null ? null : $proxies[$source] ?? null;
+
+                    return $proxy === null ? '' : str_replace($line[1], $proxy, $line[0]);
+                },
+                $contents,
+            );
         }
 
-        $phar->startBuffering();
-        foreach ($stale as $name) {
-            $phar->delete($name);
+        file_put_contents($stage . '/preload.php', $contents);
+    }
+
+    /** A proxy's source without its name; null for any other file. */
+    private function unnamed(string $file): string|null
+    {
+        if (! is_file($file)) {
+            return null;
         }
 
-        foreach ($scriptDirs as $scriptDir => $scripts) {
-            foreach ($scripts as $name => $contents) {
-                $phar[$scriptDir . $name] = $contents;
-            }
-        }
+        $source = (string) preg_replace(self::PROXY_NAME, '', (string) file_get_contents($file), 1, $count);
 
-        $phar->stopBuffering();
+        return $count === 1 ? $source : null;
     }
 
     private function slashed(string $path): string
@@ -189,9 +246,9 @@ final class PharScripts
      *
      * @param RecursiveIteratorIterator::LEAVES_ONLY|RecursiveIteratorIterator::CHILD_FIRST $mode
      *
-     * @return iterable<SplFileInfo>
+     * @return Iterator<string, SplFileInfo>
      */
-    private function walk(string $dir, int $mode): iterable
+    private function walk(string $dir, int $mode): Iterator
     {
         return new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS), $mode);
     }

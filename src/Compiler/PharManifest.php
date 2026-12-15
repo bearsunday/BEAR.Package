@@ -130,19 +130,19 @@ final class PharManifest
             throw new PharNotCompiledException($scriptDir);
         }
 
-        $writeDir = CompiledWriteDir::of($scriptDir);
-        $tmpDirs = [self::normalize($writeDir), self::resolve($writeDir)];
-        foreach ($archiveBases as $base) {
-            foreach ($tmpDirs as $tmpDir) {
-                if (self::isUnder($tmpDir, $base)) {
-                    throw new PharWritesInsideArchiveException($appDir, $writeDir);
+        foreach (CompiledWriteDir::all($scriptDir) as $writeDir) {
+            foreach ($archiveBases as $base) {
+                foreach ([self::normalize($writeDir), self::resolve($writeDir)] as $spelling) {
+                    if (self::isUnder($spelling, $base)) {
+                        throw new PharWritesInsideArchiveException($appDir, $writeDir);
+                    }
                 }
             }
         }
     }
 
     /**
-     * Of the application root only SHIPPED_DIRS, and of each var/ only this build.
+     * Of the application root only SHIPPED_DIRS, and of each var/ only this build, less the DI scripts PharScripts writes.
      *
      * $appDir must be resolved, as roots() returns it: a raw path lets every var/ path ship.
      *
@@ -280,7 +280,7 @@ final class PharManifest
             }
 
             if (self::isUnder($path, $buildDir)) {
-                return ! in_array($name, self::BUILD_NOISE, true);
+                return ! in_array($name, self::BUILD_NOISE, true) && ! self::isUnder($path, $buildDir . '/di');
             }
 
             // var/ and var/build: the iterator only reaches the build directory through them.

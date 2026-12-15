@@ -8,11 +8,47 @@ use BEAR\Package\Exception\PharPathLeakException;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
+use function BEAR\Package\deleteFiles;
+use function file_get_contents;
+use function file_put_contents;
+use function mkdir;
+use function rmdir;
 use function sprintf;
+use function str_replace;
+use function sys_get_temp_dir;
+use function uniqid;
 use function var_export;
 
 class PharScriptsTest extends TestCase
 {
+    /**
+     * The tree's preload names the proxies compiled for the tree; the archive's are named for the stage.
+     */
+    public function testPreloadNamesTheRecompiledProxies(): void
+    {
+        $dir = sys_get_temp_dir() . '/bear-preload-' . uniqid();
+        $scriptDir = 'var/build/prod-app/di';
+        mkdir($dir . '/app/' . $scriptDir, 0777, true);
+        mkdir($dir . '/stage/' . $scriptDir, 0777, true);
+        $proxy = "<?php\n\nclass Index%s extends Index implements \\Ray\\Aop\\WeavedInterface\n{\n}\n";
+        file_put_contents($dir . '/app/' . $scriptDir . '/Index111.php', sprintf($proxy, '111'));
+        file_put_contents($dir . '/stage/' . $scriptDir . '/Index222.php', sprintf($proxy, '222'));
+        file_put_contents($dir . '/stage/' . $scriptDir . '/Foo-.php', "<?php\n");
+        file_put_contents($dir . '/stage/' . $scriptDir . '/User222.php', str_replace('Index', 'User', sprintf($proxy, '222')));
+        $line = "    opcache_compile_file(__DIR__ . '/%s/%s');\n";
+        file_put_contents($dir . '/app/preload.php', "<?php\n" . sprintf($line, $scriptDir, 'Foo-.php') . sprintf($line, $scriptDir, 'Index111.php') . sprintf($line, $scriptDir, 'Gone-.php'));
+
+        try {
+            (new ReflectionMethod(PharScripts::class, 'preload'))->invoke(new PharScripts(), $dir . '/app', $dir . '/stage', [$scriptDir]);
+            $preload = (string) file_get_contents($dir . '/stage/preload.php');
+        } finally {
+            deleteFiles($dir);
+            @rmdir($dir);
+        }
+
+        $this->assertSame("<?php\n" . sprintf($line, $scriptDir, 'Foo-.php') . sprintf($line, $scriptDir, 'Index222.php'), $preload);
+    }
+
     public function testWindowsPathWrittenByVarExport(): void
     {
         $path = 'C:\Users\me\app';

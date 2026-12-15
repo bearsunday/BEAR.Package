@@ -9,10 +9,13 @@ use BEAR\Package\Exception\PharNotCompiledException;
 use BEAR\Package\Exception\PharPreloadForAnotherBuildException;
 use BEAR\Package\Exception\PharStaleOutputException;
 use BEAR\Package\Injector\CompileMarker;
+use BEAR\Package\Module\Import\ImportApp;
 use Phar;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
+use function array_map;
+use function assert;
 use function BEAR\Package\deleteFiles;
 use function chdir;
 use function copy;
@@ -31,6 +34,7 @@ use function sprintf;
 use function str_replace;
 use function sys_get_temp_dir;
 use function uniqid;
+use function unlink;
 use function var_export;
 
 use const PHP_BINARY;
@@ -175,6 +179,60 @@ class PharBuilderTest extends TestCase
         $scripts = $phar . '/import/var/build/prod-app/di';
         $this->assertSame('phar://app.phar/import', CompileMarker::read($scripts)?->appDir);
         $this->assertTrue(CompileMarker::matches($scripts, 'FakeVendor\PharImport', 'prod-app', $phar . '/import'), 'the import boots from the archive');
+    }
+
+    public function testImportOfAnImport(): void
+    {
+        $hostDir = $this->compiled($this->writeDir . '/My/App/prod-app/tmp');
+        $this->entry();
+        $importDir = $this->importable('import', 'PharImport', true);
+        $this->imports($hostDir, 'FakeVendor\\PharImport');
+        $this->importable('nested', 'PharNested', true);
+        $this->imports($importDir, 'FakeVendor\\PharNested');
+        $this->vendor('import/src/Module/AppModule.php', 'nested/src/Module/AppModule.php');
+
+        [$exitCode, $output] = $this->worker('public/index.php');
+
+        $this->assertSame(0, $exitCode, $output);
+        $phar = 'phar://' . realpath($this->appDir . '/app.phar');
+        $scripts = $phar . '/nested/var/build/prod-app/di';
+        $this->assertSame('phar://app.phar/nested', CompileMarker::read($scripts)?->appDir);
+        $this->assertTrue(CompileMarker::matches($scripts, 'FakeVendor\PharNested', 'prod-app', $phar . '/nested'), 'the import of the import boots from the archive');
+    }
+
+    /** Each is compiled for the archive, so each application and context is reached once. */
+    public function testImportsThatImportEachOther(): void
+    {
+        $hostDir = $this->compiled($this->writeDir . '/My/App/prod-app/tmp');
+        $b = 'ReachB' . uniqid();
+        $c = 'ReachC' . uniqid();
+        $this->imports($this->importable('b', $b, true), 'FakeVendor\\MinApp', 'FakeVendor\\' . $c);
+        $this->imports($this->importable('c', $c, true), 'FakeVendor\\' . $b);
+        require $this->appDir . '/b/src/Module/AppModule.php';
+        require $this->appDir . '/c/src/Module/AppModule.php';
+        $host = CompileMarker::read($hostDir);
+        assert($host !== null);
+
+        /** @var list<ImportApp> $reached */
+        $reached = (new ReflectionMethod(PharBuilder::class, 'reachable'))->invoke(new PharBuilder(), $host, [new ImportApp('blog', 'FakeVendor\\' . $b, 'prod-app')]);
+
+        $this->assertSame(['FakeVendor\\' . $b, 'FakeVendor\\' . $c], array_map(static fn (ImportApp $import): string => $import->appName, $reached));
+    }
+
+    public function testImportOfAnImportThatWasNeverCompiled(): void
+    {
+        $hostDir = $this->compiled($this->writeDir . '/My/App/prod-app/tmp');
+        $b = 'ReachB' . uniqid();
+        $c = 'ReachC' . uniqid();
+        $this->imports($this->importable('b', $b, true), 'FakeVendor\\' . $c);
+        unlink($this->importable('c', $c, true) . '/' . CompileMarker::FILENAME);
+        require $this->appDir . '/b/src/Module/AppModule.php';
+        require $this->appDir . '/c/src/Module/AppModule.php';
+        $host = CompileMarker::read($hostDir);
+        assert($host !== null);
+
+        $this->expectException(PharNotCompiledException::class);
+        (new ReflectionMethod(PharBuilder::class, 'reachable'))->invoke(new PharBuilder(), $host, [new ImportApp('blog', 'FakeVendor\\' . $b, 'prod-app')]);
     }
 
     /** Recompiled under the alias, the default write directory is inside the archive. */
@@ -403,10 +461,11 @@ class PharBuilderTest extends TestCase
         file_put_contents(
             $scriptDir . '/BEAR_AppMeta_AbstractAppMeta-.php',
             sprintf(
-                "<?php\n\nreturn new \\BEAR\\AppMeta\\Meta('FakeVendor\\\\MinApp', %s, %s, %s);\n",
+                "<?php\n\nreturn new \\BEAR\\AppMeta\\Meta('FakeVendor\\\\MinApp', %s, %s, %s, %s);\n",
                 var_export($context, true),
                 var_export($this->appDir, true),
                 var_export($tmpDir, true),
+                var_export(dirname($tmpDir) . '/log', true),
             ),
         );
 
@@ -422,12 +481,29 @@ class PharBuilderTest extends TestCase
     {
         $hostDir = $this->compiled($this->writeDir . '/My/App/prod-app/tmp');
         $this->entry();
-        $importDir = $this->appDir . '/import';
-        mkdir($importDir . '/src/Module', 0777, true);
-        file_put_contents($importDir . '/src/Module/AppModule.php', sprintf(<<<'PHP'
+        $this->importable('import', 'PharImport', $readOnly);
+        $this->imports($hostDir, 'FakeVendor\PharImport');
+        $this->vendor('import/src/Module/AppModule.php');
+    }
+
+    /**
+     * An application at $dir of the tree, compiled on disk.
+     *
+     * @param non-empty-string $dir
+     * @param non-empty-string $vendorName FakeVendor\{$vendorName}
+     * @param bool             $readOnly   whether it installs ReadOnlyAppModule
+     *
+     * @return non-empty-string its script directory
+     */
+    private function importable(string $dir, string $vendorName, bool $readOnly): string
+    {
+        $appDir = $this->appDir . '/' . $dir;
+        $appName = 'FakeVendor\\' . $vendorName;
+        mkdir($appDir . '/src/Module', 0777, true);
+        file_put_contents($appDir . '/src/Module/AppModule.php', sprintf(<<<'PHP'
             <?php
 
-            namespace FakeVendor\PharImport\Module;
+            namespace %s\Module;
 
             use BEAR\Package\Module\ReadOnlyAppModule;
             use BEAR\Package\PackageModule;
@@ -445,22 +521,38 @@ class PharBuilderTest extends TestCase
             class App extends \FakeVendor\MinApp\Module\App
             {
             }
-            PHP, $readOnly ? '$this->install(new ReadOnlyAppModule());' : ''));
-        mkdir($importDir . '/src/Resource/Page', 0777, true);
-        file_put_contents($importDir . '/src/Resource/Page/Index.php', "<?php\n");
-        $importScripts = $importDir . '/var/build/prod-app/di';
-        mkdir($importScripts, 0777, true);
-        CompileMarker::write($importScripts, 'FakeVendor\PharImport', 'prod-app', $importDir);
-        file_put_contents($importScripts . '/BEAR_AppMeta_AbstractAppMeta-.php', sprintf(
-            "<?php\n\nreturn new \\BEAR\\AppMeta\\Meta('FakeVendor\\\\PharImport', 'prod-app', %s, %s);\n",
-            var_export($importDir, true),
-            var_export($this->writeDir . '/FakeVendor/PharImport/prod-app/tmp', true),
+            PHP, $appName, $readOnly ? '$this->install(new ReadOnlyAppModule());' : ''));
+        mkdir($appDir . '/src/Resource/Page', 0777, true);
+        file_put_contents($appDir . '/src/Resource/Page/Index.php', "<?php\n");
+        $scriptDir = $appDir . '/var/build/prod-app/di';
+        mkdir($scriptDir, 0777, true);
+        CompileMarker::write($scriptDir, $appName, 'prod-app', $appDir);
+        $writeDir = $this->writeDir . '/FakeVendor/' . $vendorName . '/prod-app';
+        file_put_contents($scriptDir . '/BEAR_AppMeta_AbstractAppMeta-.php', sprintf(
+            "<?php\n\nreturn new \\BEAR\\AppMeta\\Meta(%s, 'prod-app', %s, %s, %s);\n",
+            var_export($appName, true),
+            var_export($appDir, true),
+            var_export($writeDir . '/tmp', true),
+            var_export($writeDir . '/log', true),
         ));
-        file_put_contents(
-            $hostDir . '/-BEAR_Resource_Annotation_ImportAppConfig.php',
-            "<?php\n\nreturn [new \\BEAR\\Package\\Module\\Import\\ImportApp('blog', 'FakeVendor\\\\PharImport', 'prod-app')];\n",
-        );
-        $this->vendor('import/src/Module/AppModule.php');
+
+        return $scriptDir;
+    }
+
+    /**
+     * The ImportAppConfig binding of a compiled container.
+     *
+     * @param non-empty-string $scriptDir
+     * @param non-empty-string ...$appNames
+     */
+    private function imports(string $scriptDir, string ...$appNames): void
+    {
+        $imports = '';
+        foreach ($appNames as $appName) {
+            $imports .= sprintf("new \\BEAR\\Package\\Module\\Import\\ImportApp('blog', %s, 'prod-app'), ", var_export($appName, true));
+        }
+
+        file_put_contents($scriptDir . '/-BEAR_Resource_Annotation_ImportAppConfig.php', "<?php\n\nreturn [" . $imports . "];\n");
     }
 
     /** Windows spells realpath() with backslashes, and the worker prints what it was given. */
@@ -478,17 +570,22 @@ class PharBuilderTest extends TestCase
     /**
      * An autoloader the worker can require: the fixture is not a Composer project.
      *
-     * @param string $appFile a file of the tree to load with it, so its __DIR__ is a path of the tree
+     * @param string ...$appFiles files of the tree to load with it, so their __DIR__ is a path of the tree
      */
-    private function vendor(string $appFile = ''): void
+    private function vendor(string ...$appFiles): void
     {
+        $requires = '';
+        foreach ($appFiles as $appFile) {
+            $requires .= sprintf("require dirname(__DIR__) . %s;\n", var_export('/' . $appFile, true));
+        }
+
         mkdir($this->appDir . '/vendor', 0777, true);
         file_put_contents(
             $this->appDir . '/vendor/autoload.php',
             sprintf(
                 "<?php\n\$loader = require %s;\n%sreturn \$loader;\n",
                 var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', true),
-                $appFile === '' ? '' : sprintf("require dirname(__DIR__) . %s;\n", var_export('/' . $appFile, true)),
+                $requires,
             ),
         );
     }

@@ -20,6 +20,7 @@ use BEAR\Package\Types;
 use Phar;
 use Throwable;
 
+use function array_shift;
 use function assert;
 use function basename;
 use function clearstatcache;
@@ -89,7 +90,7 @@ final class PharBuilder
 
         self::preloadMatchesTheBuild($appDirReal, $hostRecord->context);
 
-        $imports = ImportedApps::of($hostDir);
+        $imports = $this->reachable($hostRecord, ImportedApps::of($hostDir));
         $roots = PharManifest::roots($appDirReal, $buildDir, $imports);
         $output ??= $appDirReal . '/app.phar';
         @mkdir(dirname($output), 0777, true);
@@ -103,6 +104,40 @@ final class PharBuilder
         }
 
         return self::pack($appDirReal, $roots, $entry, $output, $hostRecord, $imports); // @codeCoverageIgnore
+    }
+
+    /**
+     * The imports of the imports too: each runs from the archive, so each is compiled for it.
+     *
+     * @param list<ImportApp> $imports the host's
+     *
+     * @return list<ImportApp> each application and context once
+     *
+     * @throws PharNotCompiledException
+     * @throws PharImportsUnreadableException
+     */
+    private function reachable(CompileRecord $host, array $imports): array
+    {
+        $seen = [$host->appName . ' ' . $host->context => true];
+        $reached = [];
+        while ($imports !== []) {
+            $import = array_shift($imports);
+            $key = $import->appName . ' ' . $import->context;
+            if (isset($seen[$key])) {
+                continue;
+            }
+
+            $seen[$key] = true;
+            $reached[] = $import;
+            $scriptDir = $import->buildDir() . '/di';
+            if (CompileMarker::read($scriptDir) === null) {
+                throw new PharNotCompiledException($scriptDir);
+            }
+
+            $imports = [...$imports, ...ImportedApps::of($scriptDir)];
+        }
+
+        return $reached;
     }
 
     /**
@@ -173,7 +208,7 @@ final class PharBuilder
         ));
         $phar->stopBuffering();
         try {
-            (new PharScripts())($phar, $alias, $appDir, $host, $imports);
+            $scripts = (new PharScripts())($phar, $alias, $appDir, $host, $imports);
         } catch (Throwable $e) {
             @unlink($output);
 
@@ -182,6 +217,6 @@ final class PharBuilder
 
         clearstatcache(true, $output);
 
-        return new PharReport($output, (int) filesize($output), count($files), PharManifest::notPacked($appDir, $roots, $entry));
+        return new PharReport($output, (int) filesize($output), count($files) + $scripts, PharManifest::notPacked($appDir, $roots, $entry));
     }
 }
