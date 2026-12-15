@@ -124,6 +124,25 @@ class CliRouterTest extends TestCase
         $this->assertSame('get page://self/user?id=1#link=self:blog', (string) $request);
     }
 
+    #[DataProvider('bodyMethodProvider')]
+    public function testMatchWithoutStdInFile(string $method): void
+    {
+        $router = new CliRouter(new WebRouter('page://self', new HttpMethodParams()));
+        $server = [
+            'argv' => ['php', $method, 'page://self/?name=bear'],
+            'argc' => 3,
+        ];
+        $request = $router->match(['_GET' => [], '_POST' => []], $server); // @phpstan-ignore-line
+        $this->assertSame($method, $request->method);
+        $this->assertSame(['name' => 'bear'], $request->query);
+    }
+
+    /** @return list<array{string}> */
+    public static function bodyMethodProvider(): array
+    {
+        return [['put'], ['patch'], ['delete']];
+    }
+
     public function testOption(): void
     {
         $server = [

@@ -19,7 +19,6 @@ use Throwable;
 
 use function basename;
 use function file_exists;
-use function file_put_contents;
 use function http_build_query;
 use function parse_str;
 use function parse_url;
@@ -184,7 +183,7 @@ final class CliRouter implements RouterInterface
     {
         if ($method === 'put' || $method === 'patch' || $method === 'delete') {
             $server[HttpMethodParams::CONTENT_TYPE] = HttpMethodParams::FORM_URL_ENCODE;
-            file_put_contents($this->stdIn, http_build_query($query));
+            $server['HTTP_RAW_POST_DATA'] = http_build_query($query);
 
             return $server;
         }
