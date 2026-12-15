@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BEAR\Package\Compiler;
 
 use BEAR\Package\Exception\PharPathLeakException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
@@ -21,16 +22,27 @@ use function var_export;
 
 class PharScriptsTest extends TestCase
 {
+    /** @return array<string, array{string}> */
+    public static function proxyDeclarations(): array
+    {
+        return [
+            'class' => ['class Index%s extends Index'],
+            'readonly class' => ['readonly class Index%s extends Index'],
+            'attribute on the line' => ['#[\AllowDynamicProperties] class Index%s extends Index'],
+        ];
+    }
+
     /**
      * The tree's preload names the proxies compiled for the tree; the archive's are named for the stage.
      */
-    public function testPreloadNamesTheRecompiledProxies(): void
+    #[DataProvider('proxyDeclarations')]
+    public function testPreloadNamesTheRecompiledProxies(string $declaration): void
     {
         $dir = sys_get_temp_dir() . '/bear-preload-' . uniqid();
         $scriptDir = 'var/build/prod-app/di';
         mkdir($dir . '/app/' . $scriptDir, 0777, true);
         mkdir($dir . '/stage/' . $scriptDir, 0777, true);
-        $proxy = "<?php\n\nclass Index%s extends Index implements \\Ray\\Aop\\WeavedInterface\n{\n}\n";
+        $proxy = "<?php\n\n" . $declaration . " implements \\Ray\\Aop\\WeavedInterface\n{\n}\n";
         file_put_contents($dir . '/app/' . $scriptDir . '/Index111.php', sprintf($proxy, '111'));
         file_put_contents($dir . '/stage/' . $scriptDir . '/Index222.php', sprintf($proxy, '222'));
         file_put_contents($dir . '/stage/' . $scriptDir . '/Foo-.php', "<?php\n");

@@ -39,8 +39,8 @@ class CompiledWriteDirTest extends TestCase
         $this->assertSame('/write/tmp', CompiledWriteDir::of($this->scriptDir));
     }
 
-    public function testAll(): void
+    public function testTmpAndLog(): void
     {
-        $this->assertSame(['/write/tmp', '/write/log'], CompiledWriteDir::all($this->scriptDir));
+        $this->assertSame(['/write/tmp', '/write/log'], (new CompiledWriteDir())($this->scriptDir));
     }
 }

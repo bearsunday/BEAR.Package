@@ -19,11 +19,6 @@ use function assert;
  */
 final class CompiledWriteDir
 {
-    /** @codeCoverageIgnore */
-    private function __construct()
-    {
-    }
-
     /**
      * @param ScriptDir $scriptDir
      *
@@ -31,15 +26,17 @@ final class CompiledWriteDir
      */
     public static function of(string $scriptDir): string
     {
-        return self::all($scriptDir)[0];
+        return (new self())($scriptDir)[0];
     }
 
     /**
      * @param ScriptDir $scriptDir
      *
      * @return array{TmpDir, LogDir}
+     *
+     * @internal
      */
-    public static function all(string $scriptDir): array
+    public function __invoke(string $scriptDir): array
     {
         /** @psalm-suppress InvalidArgument the compiled container binds it through AppMetaProvider */
         $meta = (new CompiledInjector($scriptDir))->getInstance(AbstractAppMeta::class);

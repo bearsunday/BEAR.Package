@@ -59,7 +59,7 @@ final class PharScripts
     private const string HOST_PATH = '#(?<![\w.-])(?<!:/)%s(?![\w.-])#';
 
     /** The name of an AOP proxy, which Ray.Aop derives from the directory it compiles into. */
-    private const string PROXY_NAME = '/^class \K\S+ (?=extends )/m';
+    private const string PROXY_NAME = '/\bclass\s+\K\S+(?=\s+extends\s)/';
 
     /** A preload.php line that compiles a file of the script directory, capturing the file. */
     private const string PRELOAD_SCRIPT = "#^.*'/%s/([^']+)'.*\n#m";
@@ -124,7 +124,7 @@ final class PharScripts
         $module->install(new ResourceObjectModule($meta->getResourceListGenerator()));
         (new Compiler())->compile($module, $staged);
         (new Compiler())->compile((new Module())($meta, $context), $staged);
-        foreach (CompiledWriteDir::all($staged) as $writeDir) {
+        foreach ((new CompiledWriteDir())($staged) as $writeDir) {
             if (str_starts_with($writeDir, 'phar://')) {
                 throw new PharWritesInsideArchiveException($appDir, $writeDir);
             }

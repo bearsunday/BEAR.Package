@@ -130,7 +130,7 @@ final class PharManifest
             throw new PharNotCompiledException($scriptDir);
         }
 
-        foreach (CompiledWriteDir::all($scriptDir) as $writeDir) {
+        foreach ((new CompiledWriteDir())($scriptDir) as $writeDir) {
             foreach ($archiveBases as $base) {
                 foreach ([self::normalize($writeDir), self::resolve($writeDir)] as $spelling) {
                     if (self::isUnder($spelling, $base)) {
