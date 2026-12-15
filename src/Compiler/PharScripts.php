@@ -185,13 +185,15 @@ final class PharScripts
     }
 
     /**
+     * Paths are joined with `/` on Windows too: the names are phar entries.
+     *
      * @param RecursiveIteratorIterator::LEAVES_ONLY|RecursiveIteratorIterator::CHILD_FIRST $mode
      *
      * @return iterable<SplFileInfo>
      */
     private function walk(string $dir, int $mode): iterable
     {
-        return new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), $mode);
+        return new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS), $mode);
     }
 
     private function remove(string $dir): void
