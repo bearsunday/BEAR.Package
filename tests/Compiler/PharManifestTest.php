@@ -148,8 +148,9 @@ class PharManifestTest extends TestCase
             'var/conf/aura.route.php' => "<?php\n",
             'var/json_schema/user.json' => '{}',
             'var/templates/index.html.twig' => 'hi',
-            // The artifact's own, so it ships.
+            // The artifact's own, so they ship.
             'preload.php' => "<?php\n",
+            'autoload.php' => "<?php\n",
             // Not named, so not carried.
             'vendor-bin/tools/vendor/phpstan.php' => "<?php\n",
             'build/coverage/index.html' => '<html></html>',
@@ -158,7 +159,6 @@ class PharManifestTest extends TestCase
             'legacy/.env.local' => 'SECRET=3',
             '.github/workflows/ci.yml' => 'on: push',
             // Nothing else directly at the root.
-            'autoload.php' => "<?php\n",
             'app.phar' => 'the archive of an earlier run',
             'composer.json' => '{}',
             'env.json' => '{"SECRET": 3}',
@@ -178,6 +178,7 @@ class PharManifestTest extends TestCase
         $shipped = $this->relativePaths(PharManifest::files($appDir, $roots, $appDir . '/vendor/app.phar', 'public/index.php'));
 
         $this->assertSame([
+            'autoload.php',
             'bin/app.php',
             'preload.php',
             'public/index.php',

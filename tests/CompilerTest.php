@@ -357,7 +357,7 @@ class CompilerTest extends TestCase
         $this->assertTrue(file_exists('phar://' . $phar . '/var/build/prod-readonly-cli-app/di/' . CompileMarker::FILENAME));
         $this->assertTrue(file_exists('phar://' . $phar . '/var/build/prod-readonly-cli-app/di/FakeVendor_HelloWorld_Resource_Page_Index-.php'));
         $this->assertTrue(file_exists('phar://' . $phar . '/src/Module/AppModule.php'));
-        $this->assertFalse(file_exists('phar://' . $phar . '/autoload.php'));
+        $this->assertTrue(file_exists('phar://' . $phar . '/autoload.php'));
         $this->assertFalse(file_exists('phar://' . $phar . '/app.phar'), 'the archive packed itself');
     }
 

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The phar ships the compiled `autoload.php`, so an entry that requires `dirname(__DIR__) . '/autoload.php'`, as the skeleton's do, boots from the archive; it failed with `"autoload.php" is not a file in phar`
+
 ## [1.27.0] - 2026-11-27
 
 ### Added

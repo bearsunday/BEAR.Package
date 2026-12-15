@@ -46,12 +46,13 @@ final class PharManifest
     private const array SHIPPED_DIRS = ['src', 'public', 'bin', 'vendor', 'var'];
 
     /**
-     * The one root file that is the artifact's, not the project's.
+     * The root files the compile writes for this build, not the project's.
      *
-     * Its requires are written relative to the directory it sits in, so they resolve inside
-     * the archive and nowhere else: `opcache.preload` has to name it there.
+     * Their requires are written relative to the directory they sit in, so they resolve inside
+     * the archive and nowhere else: `opcache.preload` has to name the preload there, and an
+     * entry that requires `dirname(__DIR__) . '/autoload.php'` finds it there.
      */
-    private const array SHIPPED_ROOT_FILES = ['preload.php'];
+    private const array SHIPPED_ROOT_FILES = ['preload.php', 'autoload.php'];
 
     /** Ray.Compiler noise: written beside what it produced, read by no boot. */
     private const array BUILD_NOISE = ['compile.lock', '_bindings.log', 'bindings.md'];
