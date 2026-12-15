@@ -47,7 +47,7 @@ final class PreloadRecorder
         $scriptDir = $meta->buildDir . '/di';
         // Without a current marker the boot below compiles on demand and the recording
         // measures that compile - the very error this pipeline removes.
-        if (! CompileMarker::matches($scriptDir, $meta->name, $context)) {
+        if (! CompileMarker::matches($scriptDir, $meta->name, $context, $meta->appDir)) {
             throw PreloadRecordException::scriptsNotCurrent($scriptDir, $context);
         }
 

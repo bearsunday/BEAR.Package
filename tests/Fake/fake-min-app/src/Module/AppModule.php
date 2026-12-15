@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FakeVendor\MinApp\Module;
 
+use BEAR\Package\Module\ReadOnlyAppModule;
 use BEAR\Package\PackageModule;
 use FakeVendor\HelloWorld\Auth;
 use FakeVendor\HelloWorld\FakeDep;
@@ -22,5 +23,6 @@ class AppModule extends AbstractModule
     protected function configure()
     {
         $this->install(new PackageModule());
+        $this->install(new ReadOnlyAppModule());
     }
 }

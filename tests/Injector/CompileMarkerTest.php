@@ -31,13 +31,14 @@ class CompileMarkerTest extends TestCase
 
     public function testWhatWasWrittenIsWhatIsRead(): void
     {
-        CompileMarker::write($this->scriptDir, 'My\App', 'prod-app');
+        CompileMarker::write($this->scriptDir, 'My\App', 'prod-app', '/app');
 
         $record = CompileMarker::read($this->scriptDir);
 
         $this->assertInstanceOf(CompileRecord::class, $record);
         $this->assertSame('My\App', $record->appName);
         $this->assertSame('prod-app', $record->context);
+        $this->assertSame('/app', $record->appDir);
         $this->assertGreaterThan(0, $record->time);
     }
 
@@ -58,19 +59,44 @@ class CompileMarkerTest extends TestCase
 
     public function testAMarkerWithAnEmptyField(): void
     {
-        $this->marker('{"app":"","context":"prod-app"}');
+        $this->marker('{"app":"","context":"prod-app","appDir":"/app"}');
 
         $this->assertNull(CompileMarker::read($this->scriptDir));
     }
 
-    /** Which build the scripts are, and nothing about where that build writes. */
-    public function testMatchesTheApplicationAndContextTheScriptsHold(): void
+    /** Which build the scripts are and the tree they were compiled for, nothing about where that build writes. */
+    public function testMatchesTheApplicationContextAndTreeTheScriptsHold(): void
     {
-        CompileMarker::write($this->scriptDir, 'My\App', 'prod-app');
+        CompileMarker::write($this->scriptDir, 'My\App', 'prod-app', '/app');
 
-        $this->assertTrue(CompileMarker::matches($this->scriptDir, 'My\App', 'prod-app'));
-        $this->assertFalse(CompileMarker::matches($this->scriptDir, 'My\App', 'prod-hal-app'));
-        $this->assertFalse(CompileMarker::matches($this->scriptDir, 'Other\App', 'prod-app'));
+        $this->assertTrue(CompileMarker::matches($this->scriptDir, 'My\App', 'prod-app', '/app'));
+        $this->assertFalse(CompileMarker::matches($this->scriptDir, 'My\App', 'prod-hal-app', '/app'));
+        $this->assertFalse(CompileMarker::matches($this->scriptDir, 'Other\App', 'prod-app', '/app'));
+        $this->assertFalse(CompileMarker::matches($this->scriptDir, 'My\App', 'prod-app', '/moved'));
+    }
+
+    /** An alias names no archive until one is opened under it. */
+    public function testAPharAliasMatchesNoUnopenedArchive(): void
+    {
+        CompileMarker::write($this->scriptDir, 'My\App', 'prod-app', 'phar://app.phar');
+
+        $this->assertFalse(CompileMarker::matches($this->scriptDir, 'My\App', 'prod-app', 'phar:///deploy/app.phar'));
+    }
+
+    public function testAnImportMatchesOnlyItsOwnDirectoryInTheArchive(): void
+    {
+        CompileMarker::write($this->scriptDir, 'My\Blog', 'prod-app', 'phar://app.phar/vendor/my/blog');
+
+        $this->assertFalse(CompileMarker::matches($this->scriptDir, 'My\Blog', 'prod-app', 'phar:///deploy/app.phar/vendor/my/shop'));
+    }
+
+    public function testAFileThatIsNotAPhar(): void
+    {
+        $file = $this->scriptDir . '/app.phar';
+        file_put_contents($file, 'not a phar');
+        CompileMarker::write($this->scriptDir, 'My\App', 'prod-app', 'phar://app.phar');
+
+        $this->assertFalse(CompileMarker::matches($this->scriptDir, 'My\App', 'prod-app', 'phar://' . $file));
     }
 
     private function marker(string $content): void

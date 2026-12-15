@@ -60,7 +60,7 @@ final class PackageInjector
         }
 
         $scriptDir = self::scriptDir($meta, null, false);
-        if (CompileMarker::matches($scriptDir, $meta->name, $context)) {
+        if (CompileMarker::matches($scriptDir, $meta->name, $context, $meta->appDir)) {
             return self::$instances[$injectorId] = new CompiledInjector($scriptDir);
         }
 

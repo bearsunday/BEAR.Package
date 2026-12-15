@@ -55,7 +55,7 @@ final class PharManifest
     private const array SHIPPED_ROOT_FILES = ['preload.php', 'autoload.php'];
 
     /** Ray.Compiler noise: written beside what it produced, read by no boot. */
-    private const array BUILD_NOISE = ['compile.lock', '_bindings.log', 'bindings.md'];
+    public const array BUILD_NOISE = ['compile.lock', '_bindings.log', 'bindings.md'];
 
     /** What a run writes. */
     private const array UNSHIPPED_VAR_DIRS = ['log', 'tmp'];

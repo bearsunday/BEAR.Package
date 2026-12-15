@@ -9,12 +9,16 @@ use BEAR\Package\Exception\PharEntryNotPackedException;
 use BEAR\Package\Exception\PharImportOutsideTreeException;
 use BEAR\Package\Exception\PharImportsUnreadableException;
 use BEAR\Package\Exception\PharNotCompiledException;
+use BEAR\Package\Exception\PharPathLeakException;
 use BEAR\Package\Exception\PharPreloadForAnotherBuildException;
 use BEAR\Package\Exception\PharStaleOutputException;
 use BEAR\Package\Exception\PharWritesInsideArchiveException;
 use BEAR\Package\Injector\CompileMarker;
+use BEAR\Package\Injector\CompileRecord;
+use BEAR\Package\Module\Import\ImportApp;
 use BEAR\Package\Types;
 use Phar;
+use Throwable;
 
 use function assert;
 use function basename;
@@ -63,6 +67,7 @@ final class PharBuilder
      * @throws PharImportOutsideTreeException
      * @throws PharStaleOutputException
      * @throws PharEntryNotPackedException
+     * @throws PharPathLeakException
      */
     public function __invoke(string $appDir, string $buildDir, string $entry, string|null $output = null): PharReport
     {
@@ -84,7 +89,8 @@ final class PharBuilder
 
         self::preloadMatchesTheBuild($appDirReal, $hostRecord->context);
 
-        $roots = PharManifest::roots($appDirReal, $buildDir, ImportedApps::of($hostDir));
+        $imports = ImportedApps::of($hostDir);
+        $roots = PharManifest::roots($appDirReal, $buildDir, $imports);
         $output ??= $appDirReal . '/app.phar';
         @mkdir(dirname($output), 0777, true);
         // PharManifest::files() excludes the archive by path, and the iterator yields absolute ones.
@@ -96,7 +102,7 @@ final class PharBuilder
             throw new PharStaleOutputException($output);
         }
 
-        return self::pack($appDirReal, $roots, $entry, $output); // @codeCoverageIgnore
+        return self::pack($appDirReal, $roots, $entry, $output, $hostRecord, $imports); // @codeCoverageIgnore
     }
 
     /**
@@ -142,15 +148,16 @@ final class PharBuilder
      * @param non-empty-array<AppDir, BuildDir> $roots
      * @param StubEntry                         $entry
      * @param PharPath                          $output
+     * @param list<ImportApp>                   $imports
      *
      * @throws PharEntryNotPackedException
      *
      * @codeCoverageIgnore writing a phar takes -d phar.readonly=0, which no coverage run has
      */
-    private static function pack(string $appDir, array $roots, string $entry, string $output): PharReport
+    private static function pack(string $appDir, array $roots, string $entry, string $output, CompileRecord $host, array $imports): PharReport
     {
         $alias = basename($output);
-        $phar = new Phar($output);
+        $phar = new Phar($output, 0, $alias);
         $phar->setSignatureAlgorithm(Phar::SHA256);
         $phar->startBuffering();
         $files = $phar->buildFromIterator(PharManifest::files($appDir, $roots, $output, $entry), $appDir);
@@ -165,6 +172,14 @@ final class PharBuilder
             var_export('phar://' . $alias . '/' . $entry, true),
         ));
         $phar->stopBuffering();
+        try {
+            (new PharScripts())($phar, $alias, $appDir, $host, $imports);
+        } catch (Throwable $e) {
+            @unlink($output);
+
+            throw $e;
+        }
+
         clearstatcache(true, $output);
 
         return new PharReport($output, (int) filesize($output), count($files), PharManifest::notPacked($appDir, $roots, $entry));

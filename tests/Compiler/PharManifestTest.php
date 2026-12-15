@@ -343,7 +343,7 @@ class PharManifestTest extends TestCase
     {
         $scriptDir = $appDir . '/var/build/' . $context . '/di';
         ! is_dir($scriptDir) && mkdir($scriptDir, 0777, true);
-        CompileMarker::write($scriptDir, 'My\App', $context);
+        CompileMarker::write($scriptDir, 'My\App', $context, $appDir);
         file_put_contents(
             $scriptDir . '/' . str_replace('\\', '_', AbstractAppMeta::class) . '-.php',
             sprintf(
