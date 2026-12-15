@@ -55,7 +55,7 @@ final class PharManifest
     private const array SHIPPED_ROOT_FILES = ['preload.php', 'autoload.php'];
 
     /** Ray.Compiler noise: written beside what it produced, read by no boot. */
-    private const array BUILD_NOISE = ['compile.lock', '_bindings.log', 'bindings.md'];
+    public const array BUILD_NOISE = ['compile.lock', '_bindings.log', 'bindings.md'];
 
     /** What a run writes. */
     private const array UNSHIPPED_VAR_DIRS = ['log', 'tmp'];
@@ -130,19 +130,19 @@ final class PharManifest
             throw new PharNotCompiledException($scriptDir);
         }
 
-        $writeDir = CompiledWriteDir::of($scriptDir);
-        $tmpDirs = [self::normalize($writeDir), self::resolve($writeDir)];
-        foreach ($archiveBases as $base) {
-            foreach ($tmpDirs as $tmpDir) {
-                if (self::isUnder($tmpDir, $base)) {
-                    throw new PharWritesInsideArchiveException($appDir, $writeDir);
+        foreach ((new CompiledWriteDir())($scriptDir) as $writeDir) {
+            foreach ($archiveBases as $base) {
+                foreach ([self::normalize($writeDir), self::resolve($writeDir)] as $spelling) {
+                    if (self::isUnder($spelling, $base)) {
+                        throw new PharWritesInsideArchiveException($appDir, $writeDir);
+                    }
                 }
             }
         }
     }
 
     /**
-     * Of the application root only SHIPPED_DIRS, and of each var/ only this build.
+     * Of the application root only SHIPPED_DIRS, and of each var/ only this build, less the DI scripts PharScripts writes.
      *
      * $appDir must be resolved, as roots() returns it: a raw path lets every var/ path ship.
      *
@@ -280,7 +280,7 @@ final class PharManifest
             }
 
             if (self::isUnder($path, $buildDir)) {
-                return ! in_array($name, self::BUILD_NOISE, true);
+                return ! in_array($name, self::BUILD_NOISE, true) && ! self::isUnder($path, $buildDir . '/di');
             }
 
             // var/ and var/build: the iterator only reaches the build directory through them.

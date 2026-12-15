@@ -342,14 +342,14 @@ class PackageInjectorTest extends TestCase
     public function testCompileMarkerEdgeCases(): void
     {
         $missingDir = sys_get_temp_dir() . '/bear-marker-' . uniqid('', true);
-        $this->assertFalse(CompileMarker::matches($missingDir, 'FakeVendor\HelloWorld', 'prod-app'));
+        $this->assertFalse(CompileMarker::matches($missingDir, 'FakeVendor\HelloWorld', 'prod-app', '/app'));
 
         $dir = sys_get_temp_dir() . '/bear-marker-' . uniqid('', true);
         @mkdir($dir, 0777, true);
         try {
-            $this->assertFalse(CompileMarker::matches($dir, 'FakeVendor\HelloWorld', 'prod-app'));
-            CompileMarker::write($dir, 'FakeVendor\HelloWorld', 'prod-app');
-            $this->assertTrue(CompileMarker::matches($dir, 'FakeVendor\HelloWorld', 'prod-app'));
+            $this->assertFalse(CompileMarker::matches($dir, 'FakeVendor\HelloWorld', 'prod-app', '/app'));
+            CompileMarker::write($dir, 'FakeVendor\HelloWorld', 'prod-app', '/app');
+            $this->assertTrue(CompileMarker::matches($dir, 'FakeVendor\HelloWorld', 'prod-app', '/app'));
         } finally {
             @unlink(CompileMarker::path($dir));
             @rmdir($dir);
@@ -398,7 +398,7 @@ class PackageInjectorTest extends TestCase
     {
         $missingDir = sys_get_temp_dir() . '/bear-marker-missing-' . uniqid('', true);
         $this->expectException(DirectoryNotWritableException::class);
-        CompileMarker::write($missingDir, 'FakeVendor\HelloWorld', 'prod-app');
+        CompileMarker::write($missingDir, 'FakeVendor\HelloWorld', 'prod-app', '/app');
     }
 
     /** The on-demand branch mirrors the compile command's steps, so a first boot has the same build output. */

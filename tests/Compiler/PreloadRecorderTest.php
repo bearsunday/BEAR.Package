@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BEAR\Package\Compiler;
 
+use BEAR\AppMeta\Meta;
 use BEAR\Package\Compiler;
 use BEAR\Package\Exception\PreloadRecordException;
 use BEAR\Package\Injector\CompileMarker;
@@ -62,7 +63,7 @@ class PreloadRecorderTest extends TestCase
         $context = 'app';
         $scriptDir = self::APP_DIR . '/var/build/' . $context . '/di';
         ! is_dir($scriptDir) && mkdir($scriptDir, 0777, true);
-        CompileMarker::write($scriptDir, self::APP_NAME, $context);
+        CompileMarker::write($scriptDir, self::APP_NAME, $context, (new Meta(self::APP_NAME, $context, self::APP_DIR))->appDir);
 
         try {
             $this->expectException(PreloadRecordException::class);
