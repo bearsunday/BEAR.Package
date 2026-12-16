@@ -11,17 +11,14 @@ use BEAR\Package\Provide\Error\NullLogRefWriter;
 use BEAR\Package\Provide\Error\ProdVndErrorPageFactory;
 use BEAR\Package\Provide\Logger\ProdMonologProvider;
 use BEAR\QueryRepository\ProdQueryRepositoryModule;
-use BEAR\RepositoryModule\Annotation\EtagPool;
 use BEAR\Resource\NullOptionsRenderer;
 use BEAR\Resource\RenderInterface;
 use Override;
-use Psr\Cache\CacheItemInterface;
 use Psr\Log\LoggerInterface;
 use Ray\Compiler\DiCompileModule;
 use Ray\Di\AbstractModule;
 use Ray\Di\Scope;
 use Ray\PsrCacheModule\Annotation\CacheDir;
-use Ray\PsrCacheModule\LocalCacheProvider;
 use Ray\PsrCacheModule\Psr6LocalCacheModule;
 
 /** @codeCoverageIgnore */
@@ -46,7 +43,6 @@ final class ProdModule extends AbstractModule
         $this->install(new ProdQueryRepositoryModule());
         $this->bind('')->annotatedWith(CacheDir::class)->toProvider(CacheDirProvider::class);
         $this->install(new Psr6LocalCacheModule());
-        $this->bind(CacheItemInterface::class)->annotatedWith(EtagPool::class)->toProvider(LocalCacheProvider::class);
     }
 
     /**

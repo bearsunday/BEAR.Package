@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The compiled DI records `appDir`, so a compiled tree moved or copied to another directory is recompiled at boot; with a read-only build directory it fails with `NotCompiledException`
 - The phar build also checks each application's log directory: one inside the tree stops the build with `PharWritesInsideArchiveException`, as a temp directory there already did. Install `ReadOnlyAppModule` naming directories outside the tree, or naming none
 
+### Removed
+- `ProdModule` no longer binds `CacheItemInterface` annotated with `#[EtagPool]`, which nothing reads; bear/query-repository 1.21 deprecates the attribute.
+
 ### Fixed
 - A symlinked directory outside the directories the phar ships, such as one at the application root, no longer stops the build. One inside a shipped directory still does.
 - The console's `put`, `patch` and `delete` keep their query when the app runs from a phar or from a compiled tree on another machine. `CliModule` no longer binds `#[StdIn]`, so a class that injects it gets its default value
