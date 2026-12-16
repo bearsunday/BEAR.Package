@@ -13,16 +13,12 @@ use function assert;
 /**
  * Where a compiled container writes, asked of the container itself.
  *
+ * @psalm-import-type LogDir from Types
  * @psalm-import-type ScriptDir from Types
  * @psalm-import-type TmpDir from Types
  */
 final class CompiledWriteDir
 {
-    /** @codeCoverageIgnore */
-    private function __construct()
-    {
-    }
-
     /**
      * @param ScriptDir $scriptDir
      *
@@ -30,10 +26,22 @@ final class CompiledWriteDir
      */
     public static function of(string $scriptDir): string
     {
+        return (new self())($scriptDir)[0];
+    }
+
+    /**
+     * @param ScriptDir $scriptDir
+     *
+     * @return array{TmpDir, LogDir}
+     *
+     * @internal
+     */
+    public function __invoke(string $scriptDir): array
+    {
         /** @psalm-suppress InvalidArgument the compiled container binds it through AppMetaProvider */
         $meta = (new CompiledInjector($scriptDir))->getInstance(AbstractAppMeta::class);
         assert($meta instanceof AbstractAppMeta);
 
-        return $meta->tmpDir;
+        return [$meta->tmpDir, $meta->logDir];
     }
 }

@@ -44,7 +44,7 @@ final class ProdInjector
      */
     public static function create(AbstractModule $module, string $scriptDir, AbstractAppMeta $meta, string $context): InjectorInterface
     {
-        if (CompileMarker::matches($scriptDir, $meta->name, $context)) {
+        if (CompileMarker::matches($scriptDir, $meta->name, $context, $meta->appDir)) {
             return new CompiledInjector($scriptDir);
         }
 
@@ -54,7 +54,7 @@ final class ProdInjector
 
         (new Compiler())->compile($module, $scriptDir);
         (new RayInjector($module, $scriptDir))->getInstance(CompileSteps::class)($meta->buildDir);
-        CompileMarker::write($scriptDir, $meta->name, $context);
+        CompileMarker::write($scriptDir, $meta->name, $context, $meta->appDir);
         $injector = new CompiledInjector($scriptDir);
         /** @psalm-suppress InvalidArgument */
         $injector->getInstance(AppInterface::class);

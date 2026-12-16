@@ -46,15 +46,16 @@ final class PharManifest
     private const array SHIPPED_DIRS = ['src', 'public', 'bin', 'vendor', 'var'];
 
     /**
-     * The one root file that is the artifact's, not the project's.
+     * The root files the compile writes for this build, not the project's.
      *
-     * Its requires are written relative to the directory it sits in, so they resolve inside
-     * the archive and nowhere else: `opcache.preload` has to name it there.
+     * Their requires are written relative to the directory they sit in, so they resolve inside
+     * the archive and nowhere else: `opcache.preload` has to name the preload there, and an
+     * entry that requires `dirname(__DIR__) . '/autoload.php'` finds it there.
      */
-    private const array SHIPPED_ROOT_FILES = ['preload.php'];
+    private const array SHIPPED_ROOT_FILES = ['preload.php', 'autoload.php'];
 
     /** Ray.Compiler noise: written beside what it produced, read by no boot. */
-    private const array BUILD_NOISE = ['compile.lock', '_bindings.log', 'bindings.md'];
+    public const array BUILD_NOISE = ['compile.lock', '_bindings.log', 'bindings.md'];
 
     /** What a run writes. */
     private const array UNSHIPPED_VAR_DIRS = ['log', 'tmp'];
@@ -129,19 +130,19 @@ final class PharManifest
             throw new PharNotCompiledException($scriptDir);
         }
 
-        $writeDir = CompiledWriteDir::of($scriptDir);
-        $tmpDirs = [self::normalize($writeDir), self::resolve($writeDir)];
-        foreach ($archiveBases as $base) {
-            foreach ($tmpDirs as $tmpDir) {
-                if (self::isUnder($tmpDir, $base)) {
-                    throw new PharWritesInsideArchiveException($appDir, $writeDir);
+        foreach ((new CompiledWriteDir())($scriptDir) as $writeDir) {
+            foreach ($archiveBases as $base) {
+                foreach ([self::normalize($writeDir), self::resolve($writeDir)] as $spelling) {
+                    if (self::isUnder($spelling, $base)) {
+                        throw new PharWritesInsideArchiveException($appDir, $writeDir);
+                    }
                 }
             }
         }
     }
 
     /**
-     * Of the application root only SHIPPED_DIRS, and of each var/ only this build.
+     * Of the application root only SHIPPED_DIRS, and of each var/ only this build, less the DI scripts PharScripts writes.
      *
      * $appDir must be resolved, as roots() returns it: a raw path lets every var/ path ship.
      *
@@ -165,10 +166,6 @@ final class PharManifest
                 return false;
             }
 
-            if ($file->isDir() && $file->isLink()) {
-                throw new PharSymlinkedDirectoryException($file->getPathname());
-            }
-
             $path = self::normalize($file->getPathname());
             if ($path === $excludedOutput) {
                 return false;
@@ -182,7 +179,13 @@ final class PharManifest
                 return false;
             }
 
-            return self::shipsFromVar($path, $name, $roots) ?? true;
+            $ships = self::shipsFromVar($path, $name, $roots) ?? true;
+            // Only a directory that ships can end up as a link the archive cannot hold.
+            if ($ships && $file->isDir() && $file->isLink()) {
+                throw new PharSymlinkedDirectoryException($file->getPathname());
+            }
+
+            return $ships;
         };
 
         /** @psalm-suppress MixedArgumentTypeCoercion, PossiblyInvalidArgument */
@@ -279,7 +282,7 @@ final class PharManifest
             }
 
             if (self::isUnder($path, $buildDir)) {
-                return ! in_array($name, self::BUILD_NOISE, true);
+                return ! in_array($name, self::BUILD_NOISE, true) && ! self::isUnder($path, $buildDir . '/di');
             }
 
             // var/ and var/build: the iterator only reaches the build directory through them.

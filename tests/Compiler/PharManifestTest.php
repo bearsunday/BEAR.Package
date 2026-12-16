@@ -98,6 +98,14 @@ class PharManifestTest extends TestCase
         PharManifest::roots($this->appDir, $this->appDir . '/var/build/prod-app', []);
     }
 
+    public function testApplicationLoggingIntoTheArchive(): void
+    {
+        $this->compiled($this->appDir, 'prod-app', $this->writeDir . '/My/App/prod-app/tmp', $this->appDir . '/var/log/prod-app');
+
+        $this->expectException(PharWritesInsideArchiveException::class);
+        PharManifest::roots($this->appDir, $this->appDir . '/var/build/prod-app', []);
+    }
+
     /** A tmpDir spelled through a symlinked var/ resolves outside, but the boot uses the spelling. */
     public function testSymlinkedVarDoesNotHideWritingIntoTheArchive(): void
     {
@@ -148,8 +156,9 @@ class PharManifestTest extends TestCase
             'var/conf/aura.route.php' => "<?php\n",
             'var/json_schema/user.json' => '{}',
             'var/templates/index.html.twig' => 'hi',
-            // The artifact's own, so it ships.
+            // The artifact's own, so they ship.
             'preload.php' => "<?php\n",
+            'autoload.php' => "<?php\n",
             // Not named, so not carried.
             'vendor-bin/tools/vendor/phpstan.php' => "<?php\n",
             'build/coverage/index.html' => '<html></html>',
@@ -158,7 +167,6 @@ class PharManifestTest extends TestCase
             'legacy/.env.local' => 'SECRET=3',
             '.github/workflows/ci.yml' => 'on: push',
             // Nothing else directly at the root.
-            'autoload.php' => "<?php\n",
             'app.phar' => 'the archive of an earlier run',
             'composer.json' => '{}',
             'env.json' => '{"SECRET": 3}',
@@ -178,13 +186,11 @@ class PharManifestTest extends TestCase
         $shipped = $this->relativePaths(PharManifest::files($appDir, $roots, $appDir . '/vendor/app.phar', 'public/index.php'));
 
         $this->assertSame([
+            'autoload.php',
             'bin/app.php',
             'preload.php',
             'public/index.php',
             'src/App.php',
-            'var/build/prod-app/di/' . CompileMarker::FILENAME,
-            'var/build/prod-app/di/BEAR_AppMeta_AbstractAppMeta-.php',
-            'var/build/prod-app/di/Fake_App-.php',
             'var/conf/aura.route.php',
             'var/json_schema/user.json',
             'var/sql/user_item.sql',
@@ -212,15 +218,7 @@ class PharManifestTest extends TestCase
 
         $shipped = $this->relativePaths(PharManifest::files($appDir, $roots, $appDir . '/app.phar', 'public/index.php'));
 
-        $this->assertSame([
-            'modules/import/src/Module/AppModule.php',
-            'modules/import/var/build/app/di/' . CompileMarker::FILENAME,
-            'modules/import/var/build/app/di/BEAR_AppMeta_AbstractAppMeta-.php',
-            'modules/import/var/build/app/di/Fake_Import-.php',
-            'var/build/prod-app/di/' . CompileMarker::FILENAME,
-            'var/build/prod-app/di/BEAR_AppMeta_AbstractAppMeta-.php',
-            'var/build/prod-app/di/Fake_App-.php',
-        ], $shipped);
+        $this->assertSame(['modules/import/src/Module/AppModule.php'], $shipped);
         $this->assertSame([], PharManifest::notPacked($appDir, $roots, 'public/index.php'));
     }
 
@@ -241,9 +239,6 @@ class PharManifestTest extends TestCase
         $this->assertSame([
             'bootstrap/admin.php',
             'bootstrap/batch.php',
-            'var/build/prod-app/di/' . CompileMarker::FILENAME,
-            'var/build/prod-app/di/BEAR_AppMeta_AbstractAppMeta-.php',
-            'var/build/prod-app/di/Fake_App-.php',
         ], $shipped);
         // One pack names one entry, so the other document root is left behind and said so.
         $this->assertSame(['public-cms'], PharManifest::notPacked($appDir, $roots, 'bootstrap/admin.php'));
@@ -262,6 +257,30 @@ class PharManifestTest extends TestCase
 
         $this->expectException(PharSymlinkedDirectoryException::class);
         $this->relativePaths(PharManifest::files($appDir, $roots, $appDir . '/app.phar', 'public/index.php'));
+    }
+
+    /** A symlinked directory the archive never carries is skipped, not an error. */
+    public function testSymlinkedDirectoryOutsideTheShippedDirectoriesIsSkipped(): void
+    {
+        $this->compiled($this->appDir, 'prod-app', $this->writeDir . '/My/App/prod-app/tmp');
+        $this->tree([
+            'src/A.php' => "<?php\n",
+            'public/index.php' => "<?php\n",
+            'vendor/autoload.php' => "<?php\n",
+        ]);
+        mkdir($this->writeDir . '/linked', 0777, true);
+        file_put_contents($this->writeDir . '/linked/doc.md', '# doc');
+        if (! @symlink($this->writeDir . '/linked', $this->appDir . '/alps-doc')) {
+            $this->markTestSkipped('this platform does not let the test user create a symlink');
+        }
+
+        $roots = PharManifest::roots($this->appDir, $this->appDir . '/var/build/prod-app', []);
+        $appDir = $this->resolved();
+        $shipped = $this->relativePaths(PharManifest::files($appDir, $roots, $appDir . '/app.phar', 'public/index.php'));
+
+        $this->assertContains('src/A.php', $shipped);
+        $this->assertContains('vendor/autoload.php', $shipped);
+        $this->assertNotContains('alps-doc/doc.md', $shipped);
     }
 
     /** @param array<string, string> $files path relative to appDir => contents */
@@ -332,24 +351,26 @@ class PharManifestTest extends TestCase
     /**
      * A build: the marker saying which one it is, and the Meta the container answers with.
      *
-     * @param non-empty-string $appDir
-     * @param non-empty-string $context
-     * @param non-empty-string $tmpDir
+     * @param non-empty-string      $appDir
+     * @param non-empty-string      $context
+     * @param non-empty-string      $tmpDir
+     * @param non-empty-string|null $logDir  default outside the tree
      *
      * @return non-empty-string the created script dir
      */
-    private function compiled(string $appDir, string $context, string $tmpDir): string
+    private function compiled(string $appDir, string $context, string $tmpDir, string|null $logDir = null): string
     {
         $scriptDir = $appDir . '/var/build/' . $context . '/di';
         ! is_dir($scriptDir) && mkdir($scriptDir, 0777, true);
-        CompileMarker::write($scriptDir, 'My\App', $context);
+        CompileMarker::write($scriptDir, 'My\App', $context, $appDir);
         file_put_contents(
             $scriptDir . '/' . str_replace('\\', '_', AbstractAppMeta::class) . '-.php',
             sprintf(
-                "<?php\n\nreturn new \\BEAR\\AppMeta\\Meta('My\\\\App', %s, %s, %s);\n",
+                "<?php\n\nreturn new \\BEAR\\AppMeta\\Meta('My\\\\App', %s, %s, %s, %s);\n",
                 var_export($context, true),
                 var_export($appDir, true),
                 var_export($tmpDir, true),
+                var_export($logDir ?? $this->writeDir . '/log/' . $context, true),
             ),
         );
 

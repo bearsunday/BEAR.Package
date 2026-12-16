@@ -297,7 +297,7 @@ final class Compiler
         // Only for a context that boots from them - a marker is what lets a boot return the
         // scripts without assembling a module tree, and a per-request context must not.
         if ($this->isCompiled()) {
-            CompileMarker::write($scriptDir, $this->appMeta->name, $this->context);
+            CompileMarker::write($scriptDir, $this->appMeta->name, $this->context, $this->appMeta->appDir);
         }
 
         $compiled = iterator_count($this->appMeta->getResourceListGenerator());
