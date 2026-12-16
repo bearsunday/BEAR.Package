@@ -30,6 +30,7 @@ use function unlink;
  * @psalm-import-type BuildDir from Types
  * @psalm-import-type Context from Types
  * @psalm-import-type StepCounts from Types
+ * @internal
  */
 final class CompileSteps
 {

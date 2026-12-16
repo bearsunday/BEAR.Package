@@ -16,6 +16,7 @@ use function assert;
  * @psalm-import-type LogDir from Types
  * @psalm-import-type ScriptDir from Types
  * @psalm-import-type TmpDir from Types
+ * @internal
  */
 final class CompiledWriteDir
 {
@@ -33,8 +34,6 @@ final class CompiledWriteDir
      * @param ScriptDir $scriptDir
      *
      * @return array{TmpDir, LogDir}
-     *
-     * @internal
      */
     public function __invoke(string $scriptDir): array
     {

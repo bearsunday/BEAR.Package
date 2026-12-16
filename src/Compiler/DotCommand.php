@@ -9,6 +9,7 @@ use function exec;
 use function is_file;
 use function sprintf;
 
+/** @internal */
 final class DotCommand
 {
     public function __construct(

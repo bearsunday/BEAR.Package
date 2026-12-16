@@ -16,7 +16,10 @@ use function is_dir;
 use function mkdir;
 use function strlen;
 
-/** @psalm-import-type OverwrittenFiles from Types */
+/**
+ * @psalm-import-type OverwrittenFiles from Types
+ * @internal
+ */
 final class FilePutContents
 {
     /** @param OverwrittenFiles $overwritten Tracks files replaced during compile (for reports). */

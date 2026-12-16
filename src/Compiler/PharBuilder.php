@@ -49,6 +49,7 @@ use function var_export;
  * @psalm-import-type Context from Types
  * @psalm-import-type StubEntry from Types
  * @psalm-import-type PharPath from Types
+ * @internal
  */
 final class PharBuilder
 {

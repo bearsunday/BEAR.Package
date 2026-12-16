@@ -9,6 +9,7 @@ use Ray\ObjectGrapher\ObjectGrapher;
 
 use function sprintf;
 
+/** @internal */
 final class CompileObjectGraph
 {
     public function __construct(

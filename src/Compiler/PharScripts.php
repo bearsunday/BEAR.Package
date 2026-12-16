@@ -52,6 +52,7 @@ use function unlink;
  * @psalm-import-type AppName from Types
  * @psalm-import-type CompiledScripts from Types
  * @psalm-import-type Context from Types
+ * @internal
  */
 final class PharScripts
 {

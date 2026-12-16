@@ -12,6 +12,7 @@ use BEAR\Package\Types;
  * @see PharBuilder
  * @codeCoverageIgnore built only where a phar is written, which no coverage run does
  * @psalm-import-type PharPath from Types
+ * @internal
  */
 final class PharReport
 {

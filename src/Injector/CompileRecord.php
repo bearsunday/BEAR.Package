@@ -13,6 +13,7 @@ use BEAR\Package\Types;
  * @psalm-import-type AppName from Types
  * @psalm-import-type Context from Types
  * @psalm-import-type AppDir from Types
+ * @internal
  */
 final class CompileRecord
 {

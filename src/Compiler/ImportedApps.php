@@ -20,6 +20,7 @@ use function is_array;
  * needs the caller's compile marker: proof that the rest of the directory is there.
  *
  * @psalm-import-type ScriptDir from Types
+ * @internal
  */
 final class ImportedApps
 {
