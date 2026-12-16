@@ -8,18 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.28.0] - 2026-12-17
 
 ### Changed
-- **Behaviour change**: the phar's DI scripts, and those of every application it imports, directly or through another import, are compiled with `appDir` under the archive's alias, `phar://app.phar`, so the archive runs wherever it is copied or renamed. A module that builds a path from `__DIR__` stops the build with `PharPathLeakException`; build the path from `$this->appMeta->appDir` in an `AbstractAppModule`
-- The compiled DI records `appDir`, so a compiled tree moved or copied to another directory is recompiled at boot; with a read-only build directory it fails with `NotCompiledException`
-- The phar build also checks each application's log directory: one inside the tree stops the build with `PharWritesInsideArchiveException`, as a temp directory there already did. Install `ReadOnlyAppModule` naming directories outside the tree, or naming none
-- The classes under `BEAR\Package\Compiler\`, `Injector\CompileMarker` and `Injector\CompileRecord` are `@internal` and may change in any release; compile with `BEAR\Package\Compiler`, as the application's `bin/compile.php` does.
+- **Behaviour change**: a module that builds a path from `__DIR__` fails the phar build with `PharPathLeakException`; use `$this->appMeta->appDir`.
+- A log directory inside the app fails the phar build with `PharWritesInsideArchiveException`.
+- A compiled tree moved to another directory is recompiled at boot.
+- The compile internals are `@internal`; use `BEAR\Package\Compiler`.
 
 ### Removed
-- `ProdModule` no longer binds `CacheItemInterface` annotated with `#[EtagPool]`, which nothing reads; bear/query-repository 1.21 deprecates the attribute.
+- The `#[EtagPool]` binding in `ProdModule` and the `#[StdIn]` binding in `CliModule`.
 
 ### Fixed
-- A symlinked directory outside the directories the phar ships, such as one at the application root, no longer stops the build. One inside a shipped directory still does.
-- The console's `put`, `patch` and `delete` keep their query when the app runs from a phar or from a compiled tree on another machine. `CliModule` no longer binds `#[StdIn]`, so a class that injects it gets its default value
-- The phar ships the compiled `autoload.php`, so an entry that requires `dirname(__DIR__) . '/autoload.php'`, as the skeleton's do, boots from the archive; it failed with `"autoload.php" is not a file in phar`
+- The phar runs wherever it is copied, boots from the skeleton's entry points, and builds with a symlinked directory at the app root.
+- The console's `put`, `patch` and `delete` keep their query in a phar.
 
 ## [1.27.0] - 2026-11-27
 
