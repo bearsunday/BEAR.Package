@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change**: the phar's DI scripts, and those of every application it imports, directly or through another import, are compiled with `appDir` under the archive's alias, `phar://app.phar`, so the archive runs wherever it is copied or renamed. A module that builds a path from `__DIR__` stops the build with `PharPathLeakException`; build the path from `$this->appMeta->appDir` in an `AbstractAppModule`
 - The compiled DI records `appDir`, so a compiled tree moved or copied to another directory is recompiled at boot; with a read-only build directory it fails with `NotCompiledException`
 - The phar build also checks each application's log directory: one inside the tree stops the build with `PharWritesInsideArchiveException`, as a temp directory there already did. Install `ReadOnlyAppModule` naming directories outside the tree, or naming none
-- The classes under `BEAR\Package\Compiler\`, `Injector\CompileMarker` and `Injector\CompileRecord` are `@internal` and may change in any release; compile through `bin/bear.compile` or `BEAR\Package\Compiler`.
+- The classes under `BEAR\Package\Compiler\`, `Injector\CompileMarker` and `Injector\CompileRecord` are `@internal` and may change in any release; compile with `BEAR\Package\Compiler`, as the application's `bin/compile.php` does.
 
 ### Fixed
 - A symlinked directory outside the directories the phar ships, such as one at the application root, no longer stops the build. One inside a shipped directory still does.
