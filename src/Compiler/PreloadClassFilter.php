@@ -24,6 +24,8 @@ use const DIRECTORY_SEPARATOR;
 
 /**
  * Filters tracker-recorded classes for preload.php generation.
+ *
+ * @internal
  */
 final class PreloadClassFilter
 {

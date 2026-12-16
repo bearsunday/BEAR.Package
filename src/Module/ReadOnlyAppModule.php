@@ -18,6 +18,7 @@ use function preg_match;
  * to write to it, and every context that reaches this install shares it (`prod-app` and
  * `prod-hal-app` alike). An omitted one falls to the booting machine's temp directory.
  *
+ * @see https://bearsunday.github.io/manuals/1.0/en/phar.html#readonlyappmodule
  * @psalm-import-type LogDir from Types
  * @psalm-import-type TmpDir from Types
  */

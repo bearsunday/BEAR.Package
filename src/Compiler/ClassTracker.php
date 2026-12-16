@@ -25,6 +25,7 @@ use function spl_autoload_unregister;
  *
  * @psalm-import-type AppDir from Types
  * @psalm-import-type ClassList from Types
+ * @internal
  */
 final class ClassTracker
 {

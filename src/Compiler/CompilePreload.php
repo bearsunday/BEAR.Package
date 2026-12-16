@@ -23,6 +23,7 @@ use const DIRECTORY_SEPARATOR;
  * @psalm-import-type AppDir from Types
  * @psalm-import-type ClassList from Types
  * @psalm-import-type Context from Types
+ * @internal
  */
 final class CompilePreload
 {

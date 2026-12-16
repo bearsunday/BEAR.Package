@@ -12,6 +12,7 @@ use function sprintf;
  *
  * The module built the path from something other than AppMeta's appDir, such as __DIR__.
  *
+ * @see https://bearsunday.github.io/manuals/1.0/en/phar.html#when-the-build-stops
  * @codeCoverageIgnore thrown only where a phar is written, which no coverage run does
  */
 final class PharPathLeakException extends RuntimeException

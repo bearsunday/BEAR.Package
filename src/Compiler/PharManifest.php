@@ -39,6 +39,7 @@ use function substr;
  * @psalm-import-type BuildDir from Types
  * @psalm-import-type PharPath from Types
  * @psalm-import-type StubEntry from Types
+ * @internal
  */
 final class PharManifest
 {

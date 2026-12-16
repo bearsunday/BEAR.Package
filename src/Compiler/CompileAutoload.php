@@ -34,6 +34,7 @@ use const DIRECTORY_SEPARATOR;
  * @psalm-import-type ClassPaths from Types
  * @psalm-import-type AppDir from Types
  * @psalm-import-type Context from Types
+ * @internal
  */
 final class CompileAutoload
 {

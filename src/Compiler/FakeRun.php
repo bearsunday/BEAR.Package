@@ -28,6 +28,7 @@ use function ob_end_clean;
 use function ob_start;
 use function trait_exists;
 
+/** @internal */
 final class FakeRun
 {
     /**
