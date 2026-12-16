@@ -166,10 +166,6 @@ final class PharManifest
                 return false;
             }
 
-            if ($file->isDir() && $file->isLink()) {
-                throw new PharSymlinkedDirectoryException($file->getPathname());
-            }
-
             $path = self::normalize($file->getPathname());
             if ($path === $excludedOutput) {
                 return false;
@@ -183,7 +179,13 @@ final class PharManifest
                 return false;
             }
 
-            return self::shipsFromVar($path, $name, $roots) ?? true;
+            $ships = self::shipsFromVar($path, $name, $roots) ?? true;
+            // Only a directory that ships can end up as a link the archive cannot hold.
+            if ($ships && $file->isDir() && $file->isLink()) {
+                throw new PharSymlinkedDirectoryException($file->getPathname());
+            }
+
+            return $ships;
         };
 
         /** @psalm-suppress MixedArgumentTypeCoercion, PossiblyInvalidArgument */

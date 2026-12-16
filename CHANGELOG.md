@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The phar build also checks each application's log directory: one inside the tree stops the build with `PharWritesInsideArchiveException`, as a temp directory there already did. Install `ReadOnlyAppModule` naming directories outside the tree, or naming none
 
 ### Fixed
+- A symlinked directory outside the directories the phar ships, such as one at the application root, no longer stops the build. One inside a shipped directory still does.
 - The console's `put`, `patch` and `delete` keep their query when the app runs from a phar or from a compiled tree on another machine. `CliModule` no longer binds `#[StdIn]`, so a class that injects it gets its default value
 - The phar ships the compiled `autoload.php`, so an entry that requires `dirname(__DIR__) . '/autoload.php'`, as the skeleton's do, boots from the archive; it failed with `"autoload.php" is not a file in phar`
 

@@ -259,6 +259,30 @@ class PharManifestTest extends TestCase
         $this->relativePaths(PharManifest::files($appDir, $roots, $appDir . '/app.phar', 'public/index.php'));
     }
 
+    /** A symlinked directory the archive never carries is skipped, not an error. */
+    public function testSymlinkedDirectoryOutsideTheShippedDirectoriesIsSkipped(): void
+    {
+        $this->compiled($this->appDir, 'prod-app', $this->writeDir . '/My/App/prod-app/tmp');
+        $this->tree([
+            'src/A.php' => "<?php\n",
+            'public/index.php' => "<?php\n",
+            'vendor/autoload.php' => "<?php\n",
+        ]);
+        mkdir($this->writeDir . '/linked', 0777, true);
+        file_put_contents($this->writeDir . '/linked/doc.md', '# doc');
+        if (! @symlink($this->writeDir . '/linked', $this->appDir . '/alps-doc')) {
+            $this->markTestSkipped('this platform does not let the test user create a symlink');
+        }
+
+        $roots = PharManifest::roots($this->appDir, $this->appDir . '/var/build/prod-app', []);
+        $appDir = $this->resolved();
+        $shipped = $this->relativePaths(PharManifest::files($appDir, $roots, $appDir . '/app.phar', 'public/index.php'));
+
+        $this->assertContains('src/A.php', $shipped);
+        $this->assertContains('vendor/autoload.php', $shipped);
+        $this->assertNotContains('alps-doc/doc.md', $shipped);
+    }
+
     /** @param array<string, string> $files path relative to appDir => contents */
     private function tree(array $files): void
     {
