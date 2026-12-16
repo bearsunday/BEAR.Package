@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The phar build also checks each application's log directory: one inside the tree stops the build with `PharWritesInsideArchiveException`, as a temp directory there already did. Install `ReadOnlyAppModule` naming directories outside the tree, or naming none
 
 ### Removed
-- `ProdModule` no longer binds `CacheItemInterface` annotated with `#[EtagPool]`; bear/query-repository 1.21 removes the attribute.
+- `ProdModule` no longer binds `CacheItemInterface` annotated with `#[EtagPool]`, which nothing reads; bear/query-repository 1.21 deprecates the attribute.
 
 ### Fixed
 - A symlinked directory outside the directories the phar ships, such as one at the application root, no longer stops the build. One inside a shipped directory still does.
