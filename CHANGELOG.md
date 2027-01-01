@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- `new PackageModule('1.29')` starts an app on the defaults of BEAR.Package 1.29. `new PackageModule()` is unchanged, and the defaults of a version do not change in later releases. An unknown version throws `UnknownDefaultsException`. The 1.29 defaults are:
+  - `NoHttpMethodOverrideModule`: a POST stays a POST; `_method` and `X-HTTP-Method-Override` are not read.
+  - `NoJsonSchemaFallbackModule` (bear/resource): `#[JsonSchema]` without `schema` does not look for a file beside the class.
+  - `StatelessResourceModule` (bear/resource): `ResourceInterface` is `ResourceClient`, and `href()` needs the source resource as its third argument.
+
+### Changed
+- Requires bear/resource ^1.38.
+
 ## [1.28.0] - 2026-12-17
 
 ### Changed

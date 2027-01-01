@@ -15,7 +15,7 @@
         "aura/cli": "^4.0",
         "bear/app-meta": "^1.14",
         "bear/query-repository": "^1.20",
-        "bear/resource": "^1.37",
+        "bear/resource": "^1.38",
         "bear/streamer": "^1.4",
         "bear/sunday": "^1.10",
         "monolog/monolog": "^2.3.3 || ^3.0",

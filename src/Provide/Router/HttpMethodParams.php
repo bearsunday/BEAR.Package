@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BEAR\Package\Provide\Router;
 
+use BEAR\Package\Annotation\HttpMethodOverride;
 use BEAR\Package\Annotation\StdIn;
 use BEAR\Package\Exception\InvalidRequestJsonException;
 use BEAR\Package\Types;
@@ -38,6 +39,8 @@ final class HttpMethodParams implements HttpMethodParamsInterface
     public function __construct(
         #[StdIn]
         private string $stdIn = 'php://input',
+        #[HttpMethodOverride]
+        private bool $isOverridable = true,
     ) {
     }
 
@@ -81,7 +84,7 @@ final class HttpMethodParams implements HttpMethodParamsInterface
         /** @var array{_method?: string} $params */
         $params = $this->getParams($method, $server, $post);
 
-        if ($method === 'post') {
+        if ($method === 'post' && $this->isOverridable) {
             [$method, $params] = $this->getOverrideMethod($method, $server, $params);
         }
 
