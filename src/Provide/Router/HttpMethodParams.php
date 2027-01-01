@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BEAR\Package\Provide\Router;
 
+use BEAR\Package\Annotation\HttpMethodOverride;
 use BEAR\Package\Annotation\StdIn;
 use BEAR\Package\Exception\InvalidRequestJsonException;
 use BEAR\Package\Types;
@@ -35,9 +36,12 @@ final class HttpMethodParams implements HttpMethodParamsInterface
     public const string FORM_URL_ENCODE = 'application/x-www-form-urlencoded';
     public const string APPLICATION_JSON = 'application/json';
 
+    /** @SuppressWarnings("PHPMD.BooleanArgumentFlag") $isOverridable is bound by a module */
     public function __construct(
         #[StdIn]
         private string $stdIn = 'php://input',
+        #[HttpMethodOverride]
+        private bool $isOverridable = true,
     ) {
     }
 
@@ -81,7 +85,7 @@ final class HttpMethodParams implements HttpMethodParamsInterface
         /** @var array{_method?: string} $params */
         $params = $this->getParams($method, $server, $post);
 
-        if ($method === 'post') {
+        if ($method === 'post' && $this->isOverridable) {
             [$method, $params] = $this->getOverrideMethod($method, $server, $params);
         }
 
