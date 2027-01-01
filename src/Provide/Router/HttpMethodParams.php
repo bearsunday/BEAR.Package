@@ -36,6 +36,7 @@ final class HttpMethodParams implements HttpMethodParamsInterface
     public const string FORM_URL_ENCODE = 'application/x-www-form-urlencoded';
     public const string APPLICATION_JSON = 'application/json';
 
+    /** @SuppressWarnings("PHPMD.BooleanArgumentFlag") $isOverridable is bound by a module */
     public function __construct(
         #[StdIn]
         private string $stdIn = 'php://input',
